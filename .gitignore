@@ -5,3 +5,5 @@ data/*.db
 data/*.db-*
 .env.local
 dist
+.env
+deploy/logs/
