@@ -397,7 +397,9 @@ check_proxy() {
         "Install one so future deploys can test the full path: sudo apt install curl"
       return 0
     fi
-    case "$code" in 2?? | 3??) return 0 ;; esac
+    case "$code" in
+      2?? | 3??) return 0 ;;
+    esac
     log "  attempt $i: $url answered HTTP $code"
     sleep 2
   done
@@ -523,8 +525,9 @@ fi
 git_dir="$(git rev-parse --git-dir)"
 if [ -f "$git_dir/MERGE_HEAD" ] || [ -d "$git_dir/rebase-merge" ] || [ -d "$git_dir/rebase-apply" ]; then
   conflicted="$(git diff --name-only --diff-filter=U | sed 's/^/  /')"
+  [ -n "$conflicted" ] || conflicted="  (none listed)"
   fail "The last git pull didn't finish (a merge or rebase is in progress)" \
-    "Files with conflicts:" "${conflicted:-  (none listed)}" \
+    "Files with conflicts:" "$conflicted" \
     "→ Undo the pull: git merge --abort  (or git rebase --abort)" \
     "→ Or fix the files, \`git add\` them, and finish with git commit (or git rebase --continue)."
 fi
@@ -644,7 +647,9 @@ if [ -n "$changed" ]; then
     "$(printf '%s\n' "$changed" | awk 'NR <= 5 { print substr($0, 4) }')"
 fi
 NEW_IMAGE="$IMAGE_REPO:$image_tag"
-ok "Deploying $short_sha \"$subject\"${branch:+ (branch $branch)}"
+branch_note=""
+[ -z "$branch" ] || branch_note=" (branch $branch)"
+ok "Deploying $short_sha \"$subject\"$branch_note"
 
 # --- 3. Configuration -------------------------------------------------------
 
@@ -792,9 +797,10 @@ if ! run_logged docker "${build_args[@]}"; then
       "→ Free space: docker builder prune -f && docker image prune -f, then run this script again."
   elif output_has 'npm run build" did not complete'; then
     build_errors="$(output_matches 'error TS[0-9]+|type error|failed to (compile|type check)|module not found|syntaxerror|^(#[0-9]+ )?[0-9.]+ +error:' 10)"
+    [ -n "$build_errors" ] || build_errors="  (the log has the full compiler output)"
     fail "The app doesn't build at commit $short_sha" \
       "The code at this commit has an error, so it can't be deployed:" \
-      "${build_errors:-  (the log has the full compiler output)}" \
+      "$build_errors" \
       "→ Check that \`npm run build\` passes on your dev machine, push a fix, then pull and run this again."
   elif output_has 'failed to resolve source metadata|failed to do request|tls handshake timeout|i/o timeout|temporary failure in name resolution|network is unreachable|eai_again|etimedout|econnreset|enotfound'; then
     fail --output "The build couldn't download what it needs" \
@@ -926,7 +932,9 @@ docker tag "$NEW_IMAGE" "$IMAGE_REPO:latest"
 removed_images=0
 older_images=0
 while IFS= read -r tag; do
-  case "$tag" in latest | rollback | "<none>" | "$image_tag") continue ;; esac
+  case "$tag" in
+    latest | rollback | "<none>" | "$image_tag") continue ;;
+  esac
   older_images=$((older_images + 1))
   if [ "$older_images" -ge "$IMAGES_TO_KEEP" ]; then
     if docker rmi "$IMAGE_REPO:$tag" >>"$LOG_FILE" 2>&1; then
